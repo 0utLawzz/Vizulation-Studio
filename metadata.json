@@ -1,0 +1,6 @@
+{
+  "name": "PulseCraft Studio",
+  "description": "Professional web-based audio visualizer and video creator featuring real-time Web Audio analysis, Avee Player templates, 60M+ long audio clipper, beat synchronization, and social media video export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
