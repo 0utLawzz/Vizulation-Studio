@@ -868,8 +868,9 @@ export const DEFAULT_CONFIG: VisualizerConfig = {
     borderWidth: 2.5,
     borderColor: '#ff2a55',
     glowColor: '#ff2a55',
-    pulseIntensity: 1.2,
-    spinSpeed: 0.2
+    pulseIntensity: 1.25,
+    spinSpeed: 0.45,
+    effect: 'rotate_beat'
   },
 
   background: {

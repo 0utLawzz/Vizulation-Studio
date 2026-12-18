@@ -22,7 +22,8 @@ import {
   PresetTrack,
   TemplateId,
   ProfileSnapshot,
-  TransitionEffect
+  TransitionEffect,
+  AudioClipSegment
 } from './types/visualizer';
 import { DEFAULT_CONFIG, TEMPLATE_CONFIGS } from './constants/presets';
 import { AudioEngine } from './services/audioEngine';
@@ -114,6 +115,28 @@ export default function App() {
   const [exportElapsed, setExportElapsed] = useState(0);
   const [exportTotalDuration, setExportTotalDuration] = useState(15);
   const [completedBlob, setCompletedBlob] = useState<Blob | null>(null);
+  const [completedFormat, setCompletedFormat] = useState<'mp4' | 'webm'>('mp4');
+
+  // PCM AudioBuffer & real waveform peaks for precision scrubbing + drop detection + offline MP4 export
+  const [decodedAudioBuffer, setDecodedAudioBuffer] = useState<AudioBuffer | null>(null);
+  const [waveformPeaks, setWaveformPeaks] = useState<number[]>([]);
+  const [isDecodingPcm, setIsDecodingPcm] = useState<boolean>(false);
+
+  // Lifted clipper segments so full project JSON import/export preserves studio + clipper state
+  const [clipperClips, setClipperClips] = useState<AudioClipSegment[]>([
+    {
+      id: 'clip_demo_1',
+      name: 'Part 01: High Energy Drop (Hook)',
+      startTime: 0,
+      endTime: 30,
+      aspectRatio: '9:16',
+      template: 'phonk_crown',
+      fps: 60,
+      bitrateBps: 12000000,
+      status: 'idle',
+      createdAt: Date.now()
+    }
+  ]);
 
   // Media elements and references
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -127,6 +150,25 @@ export default function App() {
   const audioEngine = useMemo(() => new AudioEngine(), []);
   const renderer = useMemo(() => new VisualizerRenderer(), []);
   const videoExporter = useMemo(() => new VideoExporter(), []);
+
+  const decodePcmForUrl = useCallback(
+    async (url: string, trackKey: string) => {
+      setIsDecodingPcm(true);
+      try {
+        const buffer = await audioEngine.decodeAudioFromUrl(url, trackKey);
+        if (buffer) {
+          setDecodedAudioBuffer(buffer);
+          setWaveformPeaks(audioEngine.extractWaveformPeaks(buffer, 1600, trackKey));
+        } else {
+          setDecodedAudioBuffer(null);
+          setWaveformPeaks([]);
+        }
+      } finally {
+        setIsDecodingPcm(false);
+      }
+    },
+    [audioEngine]
+  );
 
   // Initialize reference video background and sample Dialekt Radio audio
   useEffect(() => {
@@ -147,7 +189,8 @@ export default function App() {
       }
     };
 
-    const audio = new Audio('/assets/aistudio/DIALEKT_RADIO__351__mp3cut.net__776115a6.mp3');
+    const defaultSampleUrl = '/assets/aistudio/DIALEKT_RADIO__351__mp3cut.net__776115a6.mp3';
+    const audio = new Audio(defaultSampleUrl);
     audio.loop = true;
     audio.preload = 'metadata';
     audioMediaRef.current = audio;
@@ -161,13 +204,16 @@ export default function App() {
 
     audio.addEventListener('loadedmetadata', handleLoadedMetadata);
 
+    // Decode initial sample PCM peaks in the background for waveform & fast offline MP4
+    decodePcmForUrl(defaultSampleUrl, 'dialekt_radio_351');
+
     return () => {
       isCancelled = true;
       audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
       video.pause();
       audio.pause();
     };
-  }, [audioEngine]);
+  }, [audioEngine, decodePcmForUrl]);
 
   // Audio analysis & playback timer tick
   const beatDetectionRef = useRef(config.beatDetection);
@@ -419,6 +465,7 @@ export default function App() {
     if (track.url.startsWith('procedural_')) {
       await audioEngine.playProcedural(track.url, true);
       setIsPlaying(true);
+      decodePcmForUrl(track.url, track.id);
     } else if (
       track.id === 'user_uploaded_ref' ||
       (track.videoUrl && track.url.endsWith('.mp4'))
@@ -435,6 +482,7 @@ export default function App() {
       vid.muted = false;
       vid.currentTime = 0;
       audioEngine.attachMediaElement(vid);
+      decodePcmForUrl(track.videoUrl || track.url, track.id);
       try {
         await vid.play();
         setIsPlaying(true);
@@ -456,6 +504,7 @@ export default function App() {
       audio.currentTime = 0;
       audio.muted = false;
       audioEngine.attachMediaElement(audio);
+      decodePcmForUrl(track.url, track.id);
 
       try {
         await audio.play();
@@ -475,11 +524,24 @@ export default function App() {
     const url = URL.createObjectURL(file);
     const audio = new Audio(url);
     audio.loop = true;
+    const trackKey = `custom_${Date.now()}`;
+
+    setIsDecodingPcm(true);
+    audioEngine.decodeAudioFromFile(file, trackKey).then((buffer) => {
+      if (buffer) {
+        setDecodedAudioBuffer(buffer);
+        setWaveformPeaks(audioEngine.extractWaveformPeaks(buffer, 1600, trackKey));
+      } else {
+        setDecodedAudioBuffer(null);
+        setWaveformPeaks([]);
+      }
+      setIsDecodingPcm(false);
+    });
 
     audio.onloadedmetadata = async () => {
       setDuration(audio.duration || 30);
       audioMediaRef.current = audio;
-      setCurrentTrackId(`custom_${Date.now()}`);
+      setCurrentTrackId(trackKey);
 
       const cleanName = file.name.replace(/\.[^/.]+$/, '');
       const parts = cleanName.split(' - ');
@@ -608,13 +670,14 @@ export default function App() {
     showNotification(`Preview Resolution: ${next.toUpperCase()}`);
   };
 
-  // Video Export Execution
+  // Video Export Execution (Faster-than-Realtime Offline MP4 + WebM Stream Fallback)
   const handleStartExport = async (
     startTime: number,
     endTime: number,
     fps: 24 | 30 | 60,
     bitrateBps: number,
-    headless = true
+    headless = true,
+    format: 'mp4' | 'webm' = 'mp4'
   ) => {
     const renderDuration = Math.max(0.5, endTime - startTime);
 
@@ -625,6 +688,123 @@ export default function App() {
     setExportTotalDuration(renderDuration);
     setCompletedBlob(null);
 
+    const scale = config.exportQuality === '1080p' ? 1.0 : 0.6667;
+    let w = Math.round(1920 * scale);
+    let h = Math.round(1080 * scale);
+    if (config.aspectRatio === '9:16') {
+      w = Math.round(1080 * scale);
+      h = Math.round(1920 * scale);
+    } else if (config.aspectRatio === '1:1') {
+      w = Math.round(1080 * scale);
+      h = Math.round(1080 * scale);
+    } else if (config.aspectRatio === '4:5') {
+      w = Math.round(1080 * scale);
+      h = Math.round(1350 * scale);
+    }
+    w = Math.max(2, w & ~1);
+    h = Math.max(2, h & ~1);
+
+    const cleanTitle = config.audio.trackTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const startStr = Math.round(startTime);
+    const endStr = Math.round(endTime);
+
+    // Ensure PCM AudioBuffer is ready if exporting MP4 offline
+    let pcmBuffer = decodedAudioBuffer || audioEngine.getDecodedBuffer(currentTrackId);
+    if (format === 'mp4' && !pcmBuffer && config.audio.sourceUrl) {
+      pcmBuffer = await audioEngine.decodeAudioFromUrl(config.audio.sourceUrl, currentTrackId);
+      if (pcmBuffer) {
+        setDecodedAudioBuffer(pcmBuffer);
+      }
+    }
+
+    const canRunOfflineMp4 =
+      format === 'mp4' && Boolean(await VideoExporter.isWebCodecsMp4Supported(w, h, fps));
+
+    if (canRunOfflineMp4) {
+      const offscreen = document.createElement('canvas');
+      offscreen.width = w;
+      offscreen.height = h;
+      const offscreenCtx = offscreen.getContext('2d', { alpha: false });
+      if (!offscreenCtx) {
+        setIsExporting(false);
+        return;
+      }
+
+      const exportRenderer = new VisualizerRenderer();
+      audioEngine.resetOfflineAnalysis();
+      const fixedDt = 1 / fps;
+      const isZeroLoad = Boolean(config.preview?.zeroLoadTestMode);
+      const mp4Filename = `pulsecraft_${cleanTitle}_${config.aspectRatio.replace(':', 'x')}_${fps}fps_${startStr}s_to_${endStr}s.mp4`;
+
+      try {
+        const blob = await videoExporter.exportOfflineMp4(
+          offscreen,
+          (simTime) => {
+            const analysis =
+              isZeroLoad || !pcmBuffer
+                ? generateSyntheticTestFrame(simTime, config.audio.bpm || 128)
+                : audioEngine.analyzeOfflineAtTime(
+                    pcmBuffer,
+                    simTime,
+                    fps,
+                    config.beatDetection.sensitivity,
+                    config.beatDetection.bassBoost,
+                    config.beatDetection.smoothing,
+                    config.beatDetection.manualBeats || [],
+                    config.beatDetection.syncMode || 'hybrid',
+                    config.beatDetection.nudgeMs || 0,
+                    config.beatDetection.subBassThreshold || 0.15,
+                    config.beatDetection.decaySpeed || 0.88,
+                    config.audio.bpm || 128
+                  );
+
+            exportRenderer.render(
+              offscreenCtx,
+              w,
+              h,
+              config,
+              analysis.freqData,
+              analysis.timeData,
+              analysis.beatState,
+              isZeroLoad ? null : bgMedia,
+              logoImage,
+              simTime,
+              null,
+              fixedDt
+            );
+          },
+          {
+            startTime,
+            durationSeconds: renderDuration,
+            fps,
+            bitrateBps,
+            width: w,
+            height: h,
+            audioBuffer: isZeroLoad ? null : pcmBuffer
+          },
+          (percent, elapsed, total) => {
+            setExportProgress(percent);
+            setExportElapsed(elapsed);
+            setExportTotalDuration(total);
+          }
+        );
+
+        setCompletedFormat('mp4');
+        setCompletedBlob(blob);
+        setIsExporting(false);
+        videoExporter.downloadBlob(blob, mp4Filename);
+        showNotification('Fast offline MP4 export finished & downloaded!');
+        return;
+      } catch (err) {
+        console.warn('Offline MP4 export aborted/unavailable, falling back to WebM:', err);
+        if (err instanceof Error && err.message.includes('cancelled')) {
+          setIsExporting(false);
+          return;
+        }
+      }
+    }
+
+    // Fallback or explicit WebM Real-Time Capture
     if (!config.preview?.zeroLoadTestMode) {
       handleSeek(startTime);
       if (!isPlaying) {
@@ -635,29 +815,12 @@ export default function App() {
     const audioStream = config.preview?.zeroLoadTestMode
       ? null
       : audioEngine.getStreamDestination()?.stream || null;
-    const cleanTitle = config.audio.trackTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
-    const startStr = Math.round(startTime);
-    const endStr = Math.round(endTime);
-    const filename = `pulsecraft_${cleanTitle}_${config.aspectRatio.replace(':', 'x')}_${fps}fps_${startStr}s_to_${endStr}s.webm`;
+    const webmFilename = `pulsecraft_${cleanTitle}_${config.aspectRatio.replace(':', 'x')}_${fps}fps_${startStr}s_to_${endStr}s.webm`;
 
     let exportTargetCanvas: HTMLCanvasElement | null = canvasRef.current;
     let exportRenderer = renderer;
 
     if (headless) {
-      const scale = config.exportQuality === '1080p' ? 1.0 : 0.6667;
-      let w = Math.round(1920 * scale);
-      let h = Math.round(1080 * scale);
-      if (config.aspectRatio === '9:16') {
-        w = Math.round(1080 * scale);
-        h = Math.round(1920 * scale);
-      } else if (config.aspectRatio === '1:1') {
-        w = Math.round(1080 * scale);
-        h = Math.round(1080 * scale);
-      } else if (config.aspectRatio === '4:5') {
-        w = Math.round(1080 * scale);
-        h = Math.round(1350 * scale);
-      }
-
       const offscreen = document.createElement('canvas');
       offscreen.width = w;
       offscreen.height = h;
@@ -722,7 +885,7 @@ export default function App() {
           durationSeconds: renderDuration,
           fps,
           bitrateBps,
-          filename
+          filename: webmFilename
         },
         (percent, elapsed, total) => {
           setExportProgress(percent);
@@ -736,10 +899,11 @@ export default function App() {
         headlessExportTimerRef.current = null;
       }
 
+      setCompletedFormat('webm');
       setCompletedBlob(blob);
       setIsExporting(false);
-      videoExporter.downloadBlob(blob, filename);
-      showNotification(headless ? 'Headless export finished & downloaded!' : 'Export downloaded!');
+      videoExporter.downloadBlob(blob, webmFilename);
+      showNotification(headless ? 'Headless WebM export finished & downloaded!' : 'Export downloaded!');
     } catch {
       if (headlessExportTimerRef.current) {
         clearInterval(headlessExportTimerRef.current);
@@ -752,10 +916,21 @@ export default function App() {
   const handleDownloadCompleted = () => {
     if (completedBlob) {
       const cleanTitle = config.audio.trackTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
-      const filename = `pulsecraft_${cleanTitle}_${config.aspectRatio.replace(':', 'x')}.webm`;
+      const filename = `pulsecraft_${cleanTitle}_${config.aspectRatio.replace(':', 'x')}.${completedFormat}`;
       videoExporter.downloadBlob(completedBlob, filename);
     }
   };
+
+  const handleRestoreProject = useCallback(
+    (restoredConfig: VisualizerConfig, restoredClips: AudioClipSegment[]) => {
+      setConfig(restoredConfig);
+      if (restoredClips.length > 0) {
+        setClipperClips(restoredClips);
+      }
+      showNotification('Restored project bundle from JSON');
+    },
+    [showNotification]
+  );
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -1171,6 +1346,8 @@ export default function App() {
                 <ProfileManager
                   currentConfig={config}
                   onApplyProfile={handleApplyProfile}
+                  onRestoreProject={handleRestoreProject}
+                  clips={clipperClips}
                   activeProfileId={activeProfile?.id}
                   onNotify={showNotification}
                 />
@@ -1334,8 +1511,8 @@ export default function App() {
             </div>
           </main>
         ) : (
-          /* 60M+ Long Audio Clipper Page */
-          <main className="flex-1 flex flex-col h-full overflow-hidden relative bg-[#0b0c0d] text-[#f0f0f0]">
+          /* 60M+ Long Audio Clipper Page (Swiss Brutalist Light Theme) */
+          <main className="flex-1 flex flex-col h-full overflow-hidden relative bg-[#F2F1ED] text-black">
             <LongAudioClipperPage
               config={config}
               onUpdateConfig={setConfig}
@@ -1354,6 +1531,14 @@ export default function App() {
               onUploadAudioFile={handleUploadAudio}
               audioMediaRef={audioMediaRef}
               videoMediaRef={videoMediaRef}
+              decodedAudioBuffer={decodedAudioBuffer}
+              waveformPeaks={waveformPeaks}
+              isDecodingPcm={isDecodingPcm}
+              onDecodeTrackUrl={decodePcmForUrl}
+              clips={clipperClips}
+              onUpdateClips={setClipperClips}
+              onRestoreProject={handleRestoreProject}
+              onNotify={showNotification}
             />
           </main>
         )}
@@ -1526,6 +1711,7 @@ export default function App() {
         exportElapsed={exportElapsed}
         exportTotalDuration={exportTotalDuration}
         completedBlob={completedBlob}
+        completedFormat={completedFormat}
         onDownloadCompleted={handleDownloadCompleted}
         onCaptureSnapshot={handleCaptureSnapshot}
         trackDuration={duration || config.audio.duration || 15}

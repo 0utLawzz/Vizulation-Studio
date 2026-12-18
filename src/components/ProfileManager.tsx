@@ -1,11 +1,14 @@
 import React, { useState, useRef } from 'react';
-import { ProfileSnapshot, VisualizerConfig } from '../types/visualizer';
+import { AudioClipSegment, ProfileSnapshot, VisualizerConfig } from '../types/visualizer';
 import { profileStorageService } from '../services/profileManager';
-import { Bookmark, Plus, Download, Upload, Trash2, Check, RefreshCw, Copy } from 'lucide-react';
+import { exportProjectBundle, importProjectBundleFromJson } from '../services/projectBundle';
+import { Bookmark, Plus, Download, Upload, Trash2, Check, RefreshCw, Copy, Package } from 'lucide-react';
 
 interface ProfileManagerProps {
   currentConfig: VisualizerConfig;
   onApplyProfile: (profile: ProfileSnapshot) => void;
+  onRestoreProject?: (config: VisualizerConfig, clips: AudioClipSegment[]) => void;
+  clips?: AudioClipSegment[];
   activeProfileId?: string;
   onNotify?: (message: string) => void;
 }
@@ -13,6 +16,8 @@ interface ProfileManagerProps {
 export const ProfileManager: React.FC<ProfileManagerProps> = ({
   currentConfig,
   onApplyProfile,
+  onRestoreProject,
+  clips = [],
   activeProfileId,
   onNotify
 }) => {
@@ -25,6 +30,7 @@ export const ProfileManager: React.FC<ProfileManagerProps> = ({
   const [confirmReset, setConfirmReset] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bundleInputRef = useRef<HTMLInputElement>(null);
 
   const handleSaveNew = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,6 +109,29 @@ export const ProfileManager: React.FC<ProfileManagerProps> = ({
     if (onNotify) onNotify('Restored default snapshots');
   };
 
+  const handleImportBundleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const result = importProjectBundleFromJson(text, currentConfig);
+        setProfiles(result.profiles);
+        if (onRestoreProject) {
+          onRestoreProject(result.config, result.clips);
+        }
+        if (onNotify) onNotify(result.summary);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to import project bundle.';
+        if (onNotify) onNotify(msg);
+      }
+    };
+    reader.readAsText(file);
+    if (bundleInputRef.current) bundleInputRef.current.value = '';
+  };
+
   return (
     <div className="space-y-4 font-mono-tech text-black">
       <div className="bg-black text-white px-2.5 py-1 inline-block font-display-condensed text-[15px] font-bold tracking-[0.04em] uppercase">
@@ -148,6 +177,46 @@ export const ProfileManager: React.FC<ProfileManagerProps> = ({
         >
           {confirmReset ? 'CONFIRM?' : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
+      </div>
+
+      {/* Full LocalStorage Project Bundle Backup */}
+      <div className="p-2.5 bg-[#E9E8E3] border-[1.5px] border-black space-y-2">
+        <div className="flex items-center justify-between text-[10px]">
+          <span className="font-bold uppercase flex items-center gap-1">
+            <Package className="w-3 h-3 text-[#FF3B00]" />
+            PROJECT_BUNDLE (.JSON)
+          </span>
+          <span className="text-[#62615C]">LOCAL ONLY</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              exportProjectBundle(currentConfig, clips);
+              if (onNotify) onNotify('Exported full project bundle (.json)');
+            }}
+            className="py-1.5 px-2 bg-black hover:bg-[#FF3B00] text-white text-[10px] font-bold uppercase flex items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <Download className="w-3 h-3" />
+            <span>EXPORT ALL</span>
+          </button>
+
+          <input
+            type="file"
+            ref={bundleInputRef}
+            accept=".json,application/json"
+            onChange={handleImportBundleFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => bundleInputRef.current?.click()}
+            className="py-1.5 px-2 bg-[#F7F6F2] hover:bg-black hover:text-white border border-black text-[10px] font-bold uppercase flex items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <Upload className="w-3 h-3" />
+            <span>IMPORT ALL</span>
+          </button>
+        </div>
       </div>
 
       {/* Create Snapshot Form */}

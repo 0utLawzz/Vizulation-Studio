@@ -16,6 +16,8 @@ import {
   RotateCcw
 } from 'lucide-react';
 
+import { VideoExporter } from '../services/videoExporter';
+
 interface ExportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -26,7 +28,8 @@ interface ExportModalProps {
     endTime: number,
     fps: 24 | 30 | 60,
     bitrateBps: number,
-    headless: boolean
+    headless: boolean,
+    format: 'mp4' | 'webm'
   ) => void;
   onCancelExport: () => void;
   isExporting: boolean;
@@ -34,6 +37,7 @@ interface ExportModalProps {
   exportElapsed: number;
   exportTotalDuration: number;
   completedBlob: Blob | null;
+  completedFormat?: 'mp4' | 'webm';
   onDownloadCompleted: () => void;
   onCaptureSnapshot: () => void;
   trackDuration?: number;
@@ -52,6 +56,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   exportElapsed,
   exportTotalDuration,
   completedBlob,
+  completedFormat = 'mp4',
   onDownloadCompleted,
   onCaptureSnapshot,
   trackDuration = 30,
@@ -65,6 +70,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [selectedFps, setSelectedFps] = useState<24 | 30 | 60>(30);
   const [selectedBitrate, setSelectedBitrate] = useState<number>(8000000);
   const [headlessMode, setHeadlessMode] = useState<boolean>(true);
+  const [exportFormat, setExportFormat] = useState<'mp4' | 'webm'>('mp4');
+  const [mp4Supported, setMp4Supported] = useState<boolean>(true);
+
+  useEffect(() => {
+    let mounted = true;
+    VideoExporter.isWebCodecsMp4Supported(1280, 720, selectedFps).then((codec) => {
+      if (!mounted) return;
+      const supported = Boolean(codec);
+      setMp4Supported(supported);
+      if (!supported) setExportFormat('webm');
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [selectedFps]);
 
   useEffect(() => {
     if (rangeMode === 'full') {
@@ -107,7 +127,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       rangeMode === 'full'
         ? maxDuration
         : Math.min(maxDuration, Math.max(start + 0.5, endTime));
-    onStartExport(start, end, selectedFps, selectedBitrate, headlessMode);
+    onStartExport(start, end, selectedFps, selectedBitrate, headlessMode, exportFormat);
   };
 
   const setClipLength = (seconds: number) => {
@@ -143,7 +163,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 EXPORT_VIDEO
               </h3>
               <p className="text-[11px] text-[#62615C]">
-                Render beat-synced WebM video with offscreen headless acceleration
+                {exportFormat === 'mp4'
+                  ? 'Faster-than-realtime H.264 MP4 + AAC frame encoder'
+                  : 'Real-time MediaRecorder WebM capture'}
               </p>
             </div>
           </div>
@@ -174,7 +196,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               />
             </div>
             <div>
-              <h4 className="text-sm font-bold uppercase">RENDERING BEAT-SYNCED VIDEO...</h4>
+              <h4 className="text-sm font-bold uppercase">
+                {exportFormat === 'mp4'
+                  ? 'FAST OFFLINE MP4 RENDERING...'
+                  : 'RENDERING BEAT-SYNCED WEBM...'}
+              </h4>
               <p className="text-xs text-[#62615C] mt-1 tabular-nums">
                 {exportElapsed.toFixed(1)}s / {exportTotalDuration.toFixed(1)}s @ {selectedFps} FPS
               </p>
@@ -194,7 +220,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
             <div>
               <h4 className="font-display-condensed text-xl font-bold uppercase">
-                EXPORT COMPLETED
+                EXPORT COMPLETED ({completedFormat.toUpperCase()})
               </h4>
               <p className="text-xs text-[#62615C] mt-1">
                 {config.aspectRatio} · {(completedBlob.size / (1024 * 1024)).toFixed(2)} MB
@@ -417,6 +443,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             </div>
 
+            {/* 4. Container & Render Speed Mode */}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold uppercase block">3. CONTAINER & ENGINE</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!mp4Supported}
+                  onClick={() => setExportFormat('mp4')}
+                  className={`p-2.5 border-[1.5px] border-black text-left cursor-pointer disabled:opacity-45 ${
+                    exportFormat === 'mp4'
+                      ? 'bg-[#FF3B00] text-white'
+                      : 'bg-[#F7F6F2] text-black hover:bg-white'
+                  }`}
+                >
+                  <div className="text-xs font-bold">MP4 (FAST OFFLINE)</div>
+                  <div className="text-[9px] opacity-85">
+                    {mp4Supported ? 'H.264 + AAC · Faster than 1x' : 'WebCodecs unsupported'}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat('webm')}
+                  className={`p-2.5 border-[1.5px] border-black text-left cursor-pointer ${
+                    exportFormat === 'webm'
+                      ? 'bg-black text-white'
+                      : 'bg-[#F7F6F2] text-black hover:bg-white'
+                  }`}
+                >
+                  <div className="text-xs font-bold">WEBM (STREAM)</div>
+                  <div className="text-[9px] opacity-85">VP9/VP8 · 1x Real-Time Capture</div>
+                </button>
+              </div>
+            </div>
+
             {/* File Estimate & Headless Toggle */}
             <div className="p-3.5 bg-[#F7F6F2] border-[1.5px] border-black flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -427,16 +487,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setHeadlessMode((v) => !v)}
-                className={`px-3 py-1.5 border-[1.5px] border-black text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
-                  headlessMode ? 'bg-black text-white' : 'bg-white text-black'
-                }`}
-              >
-                <Zap className="w-3 h-3 text-[#FF3B00]" />
-                <span>{headlessMode ? 'HEADLESS: ON' : 'LIVE VIEW'}</span>
-              </button>
+              {exportFormat === 'webm' ? (
+                <button
+                  type="button"
+                  onClick={() => setHeadlessMode((v) => !v)}
+                  className={`px-3 py-1.5 border-[1.5px] border-black text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                    headlessMode ? 'bg-black text-white' : 'bg-white text-black'
+                  }`}
+                >
+                  <Zap className="w-3 h-3 text-[#FF3B00]" />
+                  <span>{headlessMode ? 'HEADLESS: ON' : 'LIVE VIEW'}</span>
+                </button>
+              ) : (
+                <span className="px-2.5 py-1 border border-black bg-black text-white text-[10px] font-bold uppercase">
+                  DETERMINISTIC OFFLINE
+                </span>
+              )}
             </div>
 
             {/* Cover snapshot shortcut */}
@@ -468,7 +534,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onClick={handleStart}
                 className="px-5 py-2.5 bg-[#FF3B00] hover:bg-[#e03400] text-white border-[1.5px] border-black text-xs font-bold uppercase cursor-pointer"
               >
-                {headlessMode ? 'HEADLESS EXPORT' : 'START EXPORT'} ({effectiveDuration.toFixed(1)}s)
+                {exportFormat === 'mp4' ? 'RENDER FAST MP4' : headlessMode ? 'HEADLESS WEBM' : 'START WEBM'} ({effectiveDuration.toFixed(1)}s)
               </button>
             </div>
           </div>

@@ -124,6 +124,14 @@ export interface RunningEdgeLightConfig {
 
 export type GlowRenderMode = 'off' | 'fast_halo' | 'studio_bloom';
 
+export type CenterBadgeEffect =
+  | 'none'
+  | 'rotate'
+  | 'beat_pulse'
+  | 'rotate_beat'
+  | 'beat_spin_kick'
+  | 'shockwave_ring';
+
 export interface VisualizerConfig {
   template: TemplateId;
   aspectRatio: AspectRatio;
@@ -215,6 +223,7 @@ export interface VisualizerConfig {
     glowColor: string;
     pulseIntensity: number;
     spinSpeed: number;
+    effect?: CenterBadgeEffect;
   };
 
   // Background

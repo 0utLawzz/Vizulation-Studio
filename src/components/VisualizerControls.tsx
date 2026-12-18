@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import {
+  CenterBadgeEffect,
   DynamicFontFamily,
   GlowRenderMode,
   VisualizerConfig
@@ -310,6 +311,7 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
               >
                 <option value="circle">Circle</option>
                 <option value="hexagon">Hexagon</option>
+                <option value="shield">Shield</option>
               </select>
 
               <div className="flex flex-col justify-center">
@@ -331,6 +333,89 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
                   }
                   className="brutal-slider"
                 />
+              </div>
+            </div>
+
+            <div className="space-y-2 p-2.5 bg-[#F7F6F2] border border-black">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="uppercase tracking-wider text-[#62615C] font-bold">BADGE_FX</span>
+                <span className="font-bold text-[#FF3B00] uppercase">
+                  {(config.centerBadge.effect || 'rotate_beat').replace(/_/g, ' ')}
+                </span>
+              </div>
+              <select
+                value={config.centerBadge.effect || 'rotate_beat'}
+                onChange={(e) =>
+                  onUpdateConfig((prev) => ({
+                    ...prev,
+                    centerBadge: {
+                      ...prev.centerBadge,
+                      effect: e.target.value as CenterBadgeEffect
+                    }
+                  }))
+                }
+                className="w-full bg-white border-[1.5px] border-black px-2 py-1.5 text-[11px] font-bold text-black"
+              >
+                <option value="rotate_beat">Rotate + Beat Surge</option>
+                <option value="rotate">Continuous Rotate</option>
+                <option value="beat_pulse">Beat Thump & Tilt</option>
+                <option value="beat_spin_kick">Beat Spin Whip Kick</option>
+                <option value="shockwave_ring">Beat Shockwave Rings</option>
+                <option value="none">Static (Off)</option>
+              </select>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div>
+                  <div className="flex justify-between text-[10px] mb-1">
+                    <span>Rotate Speed</span>
+                    <span className="tabular-nums font-bold">
+                      {(config.centerBadge.spinSpeed ?? 0.45).toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={3}
+                    step={0.05}
+                    value={config.centerBadge.spinSpeed ?? 0.45}
+                    onChange={(e) =>
+                      onUpdateConfig((prev) => ({
+                        ...prev,
+                        centerBadge: {
+                          ...prev.centerBadge,
+                          spinSpeed: parseFloat(e.target.value)
+                        }
+                      }))
+                    }
+                    className="brutal-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] mb-1">
+                    <span>Beat Punch</span>
+                    <span className="tabular-nums font-bold">
+                      {(config.centerBadge.pulseIntensity ?? 1.25).toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={1.65}
+                    step={0.05}
+                    value={config.centerBadge.pulseIntensity ?? 1.25}
+                    onChange={(e) =>
+                      onUpdateConfig((prev) => ({
+                        ...prev,
+                        centerBadge: {
+                          ...prev.centerBadge,
+                          pulseIntensity: parseFloat(e.target.value)
+                        }
+                      }))
+                    }
+                    className="brutal-slider"
+                  />
+                </div>
               </div>
             </div>
 

@@ -15,6 +15,9 @@ export class VisualizerRenderer {
   private particles: Particle[] = [];
   private lastTime = performance.now();
   private spinAngle = 0;
+  private badgeSpinAngle = 0;
+  private badgeKickVelocity = 0;
+  private badgeShockwaves: Array<{ scale: number; alpha: number }> = [];
   private peakBars: number[] = [];
   private noiseCanvas: HTMLCanvasElement | null = null;
   private noiseCtx: CanvasRenderingContext2D | null = null;
@@ -174,10 +177,11 @@ export class VisualizerRenderer {
     bgMedia: HTMLImageElement | HTMLVideoElement | null,
     logoImage: HTMLImageElement | null,
     playbackTime: number,
-    isDraggingElement?: string | null
+    isDraggingElement?: string | null,
+    fixedDt?: number
   ): void {
     const now = performance.now();
-    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    const dt = fixedDt !== undefined ? fixedDt : Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
 
     // Movement fluidity multiplier (0.1 snappy to 0.98 liquid)
@@ -186,6 +190,21 @@ export class VisualizerRenderer {
     // Instant attack on beat kick
     if (beatState.isBeat) {
       this.smoothBeatPulse = Math.max(this.smoothBeatPulse, beatState.beatIntensity || 1.0);
+
+      // Center badge kick impulse & shockwave spawn
+      const badgeEffect = config.centerBadge.effect || 'rotate_beat';
+      if (badgeEffect === 'beat_spin_kick' || badgeEffect === 'rotate_beat') {
+        this.badgeKickVelocity = Math.min(12, this.badgeKickVelocity + (beatState.beatIntensity || 1.0) * 6.5);
+      }
+      if (
+        badgeEffect === 'beat_pulse' ||
+        badgeEffect === 'rotate_beat' ||
+        badgeEffect === 'shockwave_ring' ||
+        badgeEffect === 'beat_spin_kick'
+      ) {
+        this.badgeShockwaves.push({ scale: 1.0, alpha: 0.75 });
+        if (this.badgeShockwaves.length > 4) this.badgeShockwaves.shift();
+      }
 
       // Organic harmonic recoil impulse for camera bounce
       const kickImpulse = (beatState.beatIntensity || 1.0) * 14 * (config.beatDetection.bassShakeStrength || 0.6);
@@ -235,6 +254,27 @@ export class VisualizerRenderer {
 
     // Apply spin speed with gentle rhythm surge
     this.spinAngle += (config.centerBadge.spinSpeed || 0.2) * dt * (1 + smoothBeatState.pulseDecay * 1.8);
+
+    // Advance center badge rotation + shockwave rings deterministically with dt
+    const badgeEffect = config.centerBadge.effect || 'rotate_beat';
+    const baseSpin = config.centerBadge.spinSpeed ?? 0.45;
+    if (badgeEffect === 'rotate') {
+      this.badgeSpinAngle += Math.max(0.25, baseSpin) * 1.4 * dt;
+    } else if (badgeEffect === 'rotate_beat') {
+      this.badgeSpinAngle += Math.max(0.2, baseSpin) * dt * (1 + smoothBeatState.pulseDecay * 2.4) + this.badgeKickVelocity * 0.18 * dt;
+    } else if (badgeEffect === 'beat_spin_kick') {
+      this.badgeSpinAngle += (baseSpin * 0.35 + this.badgeKickVelocity * 0.9) * dt;
+    }
+    this.badgeKickVelocity *= Math.exp(-dt * 6.5);
+    if (this.badgeKickVelocity < 0.01) this.badgeKickVelocity = 0;
+
+    for (let i = this.badgeShockwaves.length - 1; i >= 0; i--) {
+      this.badgeShockwaves[i].scale += dt * (badgeEffect === 'shockwave_ring' ? 1.85 : 1.4);
+      this.badgeShockwaves[i].alpha -= dt * 1.35;
+      if (this.badgeShockwaves[i].alpha <= 0.01) {
+        this.badgeShockwaves.splice(i, 1);
+      }
+    }
 
     // CRITICAL FIX: Always clear the entire untransformed canvas before applying camera recoil/zoom
     // Prevents edge smearing & double-text ghosting seen during camera shake!
@@ -1120,34 +1160,71 @@ export class VisualizerRenderer {
     logoImage: HTMLImageElement | null
   ): void {
     const badge = config.centerBadge;
+    const effect = badge.effect || 'rotate_beat';
     const resScale = Math.min(ctx.canvas.width, ctx.canvas.height) / 720;
     const baseSize = (badge.size || 90) * (config.layout.scale || 1.0) * resScale;
-    const pulseFactor = 1.0 + beatState.pulseDecay * ((badge.pulseIntensity || 1.25) - 1.0);
+
+    const hasBeatScale = effect !== 'none' && effect !== 'rotate';
+    const pulseAmt = hasBeatScale
+      ? beatState.pulseDecay * ((badge.pulseIntensity || 1.25) - 1.0)
+      : 0;
+    const pulseFactor = 1.0 + pulseAmt;
     const currentRadius = (baseSize / 2) * pulseFactor;
+
+    const hasRotate =
+      effect === 'rotate' || effect === 'rotate_beat' || effect === 'beat_spin_kick';
+    const tiltWobble =
+      effect === 'beat_pulse' && beatState.pulseDecay > 0.08
+        ? Math.sin(this.spinAngle * 14) * beatState.pulseDecay * 0.08
+        : 0;
+    const activeRotation = hasRotate ? this.badgeSpinAngle : tiltWobble;
+
     const stageFont = this.getStageFont(config);
     const glowMode = this.getGlowMode(config);
+    const accentColor = badge.glowColor || badge.borderColor || '#ff2a55';
 
     ctx.save();
     ctx.translate(cx, cy);
 
+    // 1. Expanding Beat Shockwave Rings (behind badge)
+    if (effect !== 'none' && effect !== 'rotate' && this.badgeShockwaves.length > 0) {
+      ctx.save();
+      for (const wave of this.badgeShockwaves) {
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = Math.max(1.5, 2.6 * resScale);
+        ctx.globalAlpha = Math.max(0, wave.alpha * 0.75);
+        ctx.beginPath();
+        ctx.arc(0, 0, (baseSize / 2) * wave.scale * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Apply rotation after shockwave rings so circular wave rings remain uniform
+    if (Math.abs(activeRotation) > 0.0001) {
+      ctx.rotate(activeRotation);
+    }
+
     if (glowMode === 'fast_halo') {
-      // Crisp non-blurred outer aura ring
-      ctx.strokeStyle = badge.glowColor || '#ff2a55';
+      ctx.strokeStyle = accentColor;
       ctx.lineWidth = Math.max(3, badge.borderWidth * 2.2);
-      ctx.globalAlpha = 0.2 + beatState.pulseDecay * 0.25;
+      ctx.globalAlpha = 0.2 + beatState.pulseDecay * 0.3;
       ctx.beginPath();
-      ctx.arc(0, 0, currentRadius + 3, 0, Math.PI * 2);
+      ctx.arc(0, 0, currentRadius + 3 * resScale, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1.0;
     } else if (glowMode === 'studio_bloom') {
       ctx.shadowBlur = 12 * (1 + beatState.pulseDecay * 0.5);
-      ctx.shadowColor = badge.glowColor || '#ff2a55';
+      ctx.shadowColor = accentColor;
     } else {
       ctx.shadowBlur = 0;
     }
 
+    // 2. Shape Path (Circle, Hexagon, Shield)
     if (badge.shape === 'hexagon') {
       this.drawPolygon(ctx, 0, 0, currentRadius, 6, badge.borderColor, badge.borderWidth);
+    } else if (badge.shape === 'shield') {
+      this.drawShield(ctx, 0, 0, currentRadius, badge.borderColor, badge.borderWidth);
     } else {
       ctx.beginPath();
       ctx.arc(0, 0, currentRadius, 0, Math.PI * 2);
@@ -1158,6 +1235,23 @@ export class VisualizerRenderer {
       ctx.stroke();
     }
 
+    // Rotating orbital notch markers on vinyl/rotate modes so rotation is vividly legible even on solid colors
+    if (hasRotate) {
+      ctx.save();
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = Math.max(1.5, 2 * resScale);
+      ctx.globalAlpha = 0.65 + beatState.pulseDecay * 0.35;
+      const notchR = currentRadius * 0.84;
+      ctx.beginPath();
+      ctx.arc(0, 0, notchR, -0.45, 0.45);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, notchR, Math.PI - 0.45, Math.PI + 0.45);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Logo Image or Dynamic Text Label
     if (logoImage && logoImage.complete && logoImage.naturalWidth > 0) {
       ctx.save();
       ctx.beginPath();
@@ -1176,7 +1270,10 @@ export class VisualizerRenderer {
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const label = config.typography?.uppercase !== false ? badge.badgeText.toUpperCase() : badge.badgeText;
+      const label =
+        config.typography?.uppercase !== false
+          ? badge.badgeText.toUpperCase()
+          : badge.badgeText;
       ctx.font = `800 ${Math.max(10, Math.floor(currentRadius * 0.34))}px '${stageFont}', 'Orbitron', sans-serif`;
       ctx.fillText(label, 0, -currentRadius * 0.05);
 
@@ -1186,6 +1283,27 @@ export class VisualizerRenderer {
     }
 
     ctx.restore();
+  }
+
+  private drawShield(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    strokeColor: string,
+    lineWidth: number
+  ): void {
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x + radius * 0.88, y - radius * 0.62);
+    ctx.quadraticCurveTo(x + radius * 0.88, y + radius * 0.35, x, y + radius);
+    ctx.quadraticCurveTo(x - radius * 0.88, y + radius * 0.35, x - radius * 0.88, y - radius * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fill();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
   }
 
   private drawPolygon(

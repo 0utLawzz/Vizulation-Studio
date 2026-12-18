@@ -63,10 +63,18 @@ export const MiniVisualizerPreview: React.FC<MiniVisualizerPreviewProps> = ({
       aspectRatio: clip.aspectRatio,
       fps: (clip.fps === 24 ? 30 : clip.fps) as 30 | 60,
       bars: tplConfig?.bars ? { ...baseConfig.bars, ...(tplConfig.bars as any) } : baseConfig.bars,
-      centerBadge: tplConfig?.centerBadge ? { ...baseConfig.centerBadge, ...(tplConfig.centerBadge as any) } : baseConfig.centerBadge,
-      background: tplConfig?.background ? { ...baseConfig.background, ...(tplConfig.background as any) } : baseConfig.background,
-      overlays: tplConfig?.overlays ? { ...baseConfig.overlays, ...(tplConfig.overlays as any) } : baseConfig.overlays,
-      beatDetection: tplConfig?.beatDetection ? { ...baseConfig.beatDetection, ...(tplConfig.beatDetection as any) } : baseConfig.beatDetection
+      centerBadge: tplConfig?.centerBadge
+        ? { ...baseConfig.centerBadge, ...(tplConfig.centerBadge as any) }
+        : baseConfig.centerBadge,
+      background: tplConfig?.background
+        ? { ...baseConfig.background, ...(tplConfig.background as any) }
+        : baseConfig.background,
+      overlays: tplConfig?.overlays
+        ? { ...baseConfig.overlays, ...(tplConfig.overlays as any) }
+        : baseConfig.overlays,
+      beatDetection: tplConfig?.beatDetection
+        ? { ...baseConfig.beatDetection, ...(tplConfig.beatDetection as any) }
+        : baseConfig.beatDetection
     };
   }, [clip, baseConfig, zeroLoadTest]);
 
@@ -154,49 +162,49 @@ export const MiniVisualizerPreview: React.FC<MiniVisualizerPreviewProps> = ({
   }, [renderer, audioEngine, pauseRendering, isExpanded]);
 
   return (
-    <div className="bg-[#141517] border border-[rgba(240,240,240,0.12)] p-4 flex flex-col h-full shadow-lg">
+    <div className="bg-[#F7F6F2] border-[1.5px] border-black p-4 flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-[rgba(240,240,240,0.08)] gap-2">
+      <div className="flex items-center justify-between pb-3 border-b-[1.5px] border-black gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-space text-[10px] bg-[#00f0ff] text-black font-extrabold px-1.5 py-0.5 uppercase tracking-wider">
-              MINI-PREVIEW
+            <span className="font-mono-tech text-[10px] bg-[#FF3B00] text-white font-bold px-1.5 py-0.5 uppercase tracking-wider">
+              MINI_PREVIEW
             </span>
-            <h3 className="font-syne text-sm font-bold text-white tracking-tight truncate">
+            <h3 className="font-display-condensed text-base font-bold text-black uppercase tracking-wide truncate">
               LIVE TEMPLATE REACTION
             </h3>
           </div>
-          <p className="font-space text-[11px] text-[rgba(240,240,240,0.5)] mt-0.5 truncate">
-            {clip ? clip.name : 'Current Playhead Audio'} • {previewConfig.template} ({previewConfig.aspectRatio})
+          <p className="font-mono-tech text-[11px] text-[#62615C] mt-0.5 truncate">
+            {clip ? clip.name : 'Current Playhead Audio'} · {previewConfig.template} ({previewConfig.aspectRatio})
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Live Beat Pulse Dot */}
+          {/* Live Beat Pulse Square */}
           <div
-            className={`w-2.5 h-2.5 rounded-full transition-transform duration-75 ${
-              beatState.isBeat
-                ? 'bg-[#ff3e00] scale-125 shadow-md shadow-[#ff3e00]'
-                : 'bg-white/20 scale-100'
+            className={`w-2.5 h-2.5 border border-black transition-transform duration-75 ${
+              beatState.isBeat ? 'bg-[#FF3B00] scale-125' : 'bg-[#E9E8E3] scale-100'
             }`}
             title="Real-time Beat Kick Pulse"
           />
 
           <button
+            type="button"
             onClick={() => setZeroLoadTest((v) => !v)}
-            className={`font-space text-[10px] px-2 py-1 border font-bold transition-colors ${
+            className={`font-mono-tech text-[10px] px-2 py-1 border-[1.5px] border-black font-bold transition-colors cursor-pointer uppercase ${
               zeroLoadTest
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                : 'text-white/60 hover:text-white border-white/10 hover:border-white/30'
+                ? 'bg-[#FF3B00] text-white'
+                : 'bg-[#E9E8E3] text-black hover:bg-black hover:text-white'
             }`}
             title="Test template animation instantaneously with zero audio/video loaded"
           >
-            ⚡ TEST 0-LOAD
+            0-LOAD TEST
           </button>
 
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="font-space text-[10px] text-white/50 hover:text-white px-2 py-1 border border-white/10 hover:border-white/30 transition-colors"
+            className="font-mono-tech text-[10px] bg-[#E9E8E3] hover:bg-black hover:text-white text-black px-2 py-1 border-[1.5px] border-black font-bold transition-colors cursor-pointer uppercase"
             title={isExpanded ? 'Shrink preview' : 'Expand preview'}
           >
             {isExpanded ? 'COMPACT' : 'EXPAND'}
@@ -204,31 +212,35 @@ export const MiniVisualizerPreview: React.FC<MiniVisualizerPreviewProps> = ({
         </div>
       </div>
 
-      {/* Canvas Viewport Frame (only mounted when NOT expanded so canvasRef isn't duplicated) */}
-      <div className="mt-3 flex-1 flex items-center justify-center bg-black border border-[rgba(240,240,240,0.15)] relative overflow-hidden group select-none min-h-[200px]">
-        <div className="absolute inset-0 bg-tech-grid opacity-30 pointer-events-none" />
-
+      {/* Canvas Viewport Frame (Hatched Brutalist Well + Stark Black Monitor) */}
+      <div className="mt-3 flex-1 flex items-center justify-center bg-hatch-stripes border-[1.5px] border-black p-3 relative overflow-hidden group select-none min-h-[220px]">
         {pauseRendering ? (
-          <div className="text-center font-space text-xs text-amber-300 p-4">
-            <span className="block font-bold mb-1">⚡ HEADLESS EXPORT RUNNING</span>
-            <span className="text-[10px] text-white/50">Preview paused to dedicate 100% GPU to render</span>
+          <div className="text-center font-mono-tech text-xs bg-[#F7F6F2] border-[1.5px] border-black p-4 shadow-[4px_4px_0_#FF3B00]">
+            <span className="block font-bold text-[#FF3B00] mb-1 uppercase">
+              HEADLESS EXPORT ACTIVE
+            </span>
+            <span className="text-[10px] text-[#62615C]">
+              Preview paused to dedicate 100% encoder throughput
+            </span>
           </div>
         ) : !isExpanded ? (
-          <div className={`relative max-h-full max-w-full ${canvasDimensions.displayRatio} flex items-center justify-center`}>
+          <div
+            className={`relative max-h-full max-w-full ${canvasDimensions.displayRatio} flex items-center justify-center bg-black border-2 border-black shadow-[4px_4px_0_#000]`}
+          >
             <canvas
               ref={canvasRef}
               width={canvasDimensions.width}
               height={canvasDimensions.height}
-              className="w-full h-full object-contain shadow-2xl block"
+              className="w-full h-full object-contain block"
             />
 
             <div
               onClick={onTogglePlay}
-              className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+              className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
             >
-              <div className="w-12 h-12 rounded-full bg-[#ff3e00] text-black font-extrabold flex items-center justify-center shadow-lg transform group-hover:scale-105 transition-transform">
+              <div className="w-12 h-12 bg-[#FF3B00] border-2 border-black text-white font-bold flex items-center justify-center shadow-[3px_3px_0_#000]">
                 {isPlaying ? (
-                  <span className="text-sm font-black">❚❚</span>
+                  <span className="text-xs font-black">❚❚</span>
                 ) : (
                   <span className="text-base font-black ml-0.5">▶</span>
                 )}
@@ -236,53 +248,56 @@ export const MiniVisualizerPreview: React.FC<MiniVisualizerPreviewProps> = ({
             </div>
           </div>
         ) : (
-          <span className="font-space text-[10px] text-white/40">EXPANDED MODAL ACTIVE</span>
+          <span className="font-mono-tech text-[10px] bg-black text-white px-2.5 py-1 font-bold uppercase">
+            EXPANDED MODAL ACTIVE
+          </span>
         )}
 
         {/* Live HUD Badges */}
-        <div className="absolute bottom-2 left-2 pointer-events-none flex items-center gap-1.5 font-space text-[9px] bg-black/75 backdrop-blur-sm px-2 py-1 border border-white/10 text-white/80">
-          <span className="text-[#00f0ff] font-bold">{previewConfig.aspectRatio}</span>
-          <span>•</span>
-          <span className="text-white font-bold">{previewConfig.template}</span>
-          <span>•</span>
-          <span>{zeroLoadTest ? '0-LOAD TEST' : `${clip?.fps || 30} FPS`}</span>
+        <div className="absolute bottom-2 left-2 pointer-events-none flex items-center gap-1.5 font-mono-tech text-[9px] bg-[#F7F6F2] px-2 py-0.5 border border-black text-black font-bold">
+          <span className="text-[#FF3B00]">{previewConfig.aspectRatio}</span>
+          <span>·</span>
+          <span>{previewConfig.template}</span>
+          <span>·</span>
+          <span>{zeroLoadTest ? '0-LOAD' : `${clip?.fps || 30} FPS`}</span>
         </div>
 
-        <div className="absolute bottom-2 right-2 pointer-events-none font-space text-[9px] bg-black/75 backdrop-blur-sm px-2 py-1 border border-white/10 text-white/80 tabular-nums">
+        <div className="absolute bottom-2 right-2 pointer-events-none font-mono-tech text-[9px] bg-black px-2 py-0.5 border border-black text-white font-bold tabular-nums">
           {formatLongTime(playbackTime, true)}
         </div>
       </div>
 
       {/* Info Tagline */}
-      <div className="mt-2.5 flex items-center justify-between font-space text-[10px] text-[rgba(240,240,240,0.4)]">
-        <span>{zeroLoadTest ? 'Synthetic beat-locked zero-load test active' : 'Low-load 480p anti-lag preview'}</span>
-        <span className="text-[#ff3e00] font-bold">
-          {beatState.isBeat ? '● BEAT PULSE ACTIVE' : 'STANDBY'}
+      <div className="mt-2.5 flex items-center justify-between font-mono-tech text-[10px] text-[#62615C]">
+        <span>{zeroLoadTest ? 'Synthetic beat-locked 0-load active' : 'Low-load 480p anti-lag stage'}</span>
+        <span className={`font-bold ${beatState.isBeat ? 'text-[#FF3B00]' : 'text-black'}`}>
+          {beatState.isBeat ? '[ BEAT_PULSE ]' : '[ STANDBY ]'}
         </span>
       </div>
 
       {/* Expanded Modal View if toggled */}
       {isExpanded && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-6">
-          <div className="bg-[#141517] border border-[#ff3e00] max-w-4xl w-full p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <span className="font-space text-xs bg-[#ff3e00] text-black font-bold px-2 py-0.5">
-                  FULL PREVIEW
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 sm:p-6">
+          <div className="bg-[#F2F1ED] border-2 border-black shadow-[6px_6px_0_#FF3B00] max-w-4xl w-full p-5 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b-[1.5px] border-black">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono-tech text-[10px] bg-[#FF3B00] text-white font-bold px-2 py-0.5 uppercase">
+                  FULL_PREVIEW
                 </span>
-                <h3 className="font-syne text-base font-bold text-white">
+                <h3 className="font-display-condensed text-lg font-bold text-black uppercase truncate">
                   {clip ? clip.name : 'Visualizer Clip Reaction'}
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsExpanded(false)}
-                className="text-white/60 hover:text-white font-space text-sm"
+                className="font-mono-tech text-xs font-bold px-2.5 py-1 border-[1.5px] border-black bg-[#F7F6F2] hover:bg-black hover:text-white cursor-pointer"
               >
                 ✕ CLOSE
               </button>
             </div>
 
-            <div className="bg-black border border-white/10 aspect-video flex items-center justify-center overflow-hidden">
+            <div className="bg-black border-2 border-black aspect-video flex items-center justify-center overflow-hidden">
               <canvas
                 ref={canvasRef}
                 width={canvasDimensions.width}
@@ -291,13 +306,23 @@ export const MiniVisualizerPreview: React.FC<MiniVisualizerPreviewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between font-space text-xs text-white/60">
-              <span>Template: <strong className="text-white">{previewConfig.template}</strong></span>
-              <span>Aspect Ratio: <strong className="text-[#00f0ff]">{previewConfig.aspectRatio}</strong></span>
-              <span>Bitrate: <strong className="text-white">{(clip?.bitrateBps || 8000000) / 1000000} Mbps</strong></span>
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech text-xs text-[#62615C]">
+              <span>
+                Template: <strong className="text-black">{previewConfig.template}</strong>
+              </span>
+              <span>
+                Ratio: <strong className="text-[#FF3B00]">{previewConfig.aspectRatio}</strong>
+              </span>
+              <span>
+                Bitrate:{' '}
+                <strong className="text-black">
+                  {((clip?.bitrateBps || 8000000) / 1000000).toFixed(0)} Mbps
+                </strong>
+              </span>
               <button
+                type="button"
                 onClick={onTogglePlay}
-                className="px-4 py-1.5 bg-[#ff3e00] text-black font-bold hover:bg-[#ff5722]"
+                className="px-4 py-1.5 bg-[#FF3B00] hover:bg-[#e03400] text-white border-[1.5px] border-black font-bold uppercase cursor-pointer"
               >
                 {isPlaying ? 'PAUSE' : 'PLAY'}
               </button>
