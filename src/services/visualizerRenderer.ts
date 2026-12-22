@@ -11,8 +11,25 @@ export interface Particle {
   color: string;
 }
 
+export interface BurstParticle {
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  rotation: number;
+  rotSpeed: number;
+}
+
 export class VisualizerRenderer {
   private particles: Particle[] = [];
+  private burstParticles: BurstParticle[] = [];
+  private burstCooldown = 0;
   private lastTime = performance.now();
   private spinAngle = 0;
   private badgeSpinAngle = 0;
@@ -296,17 +313,30 @@ export class VisualizerRenderer {
     // Camera shake / recoil translation
     ctx.translate(this.cameraRecoilPos.x, this.cameraRecoilPos.y);
 
+    // Cooldown & beat-drop particle burst emission
+    this.burstCooldown = Math.max(0, this.burstCooldown - dt);
+    const vizCenterX = (config.layout.visualizerPos.x / 100) * width;
+    const vizCenterY = (config.layout.visualizerPos.y / 100) * height;
+
+    if (
+      config.overlays.particles &&
+      config.overlays.particleBurstOnKick &&
+      (beatState.isBeat ||
+        (beatState.beatIntensity > 0.78 && beatState.bassEnergy > 0.72 && this.burstCooldown <= 0))
+    ) {
+      this.spawnBeatDropBurst(width, height, vizCenterX, vizCenterY, config, beatState);
+      this.burstCooldown = 0.14;
+    }
+
     // 1. Render Background Layer (With Smart Social Media Aspect Ratio Framing)
     this.renderBackground(ctx, width, height, config, smoothBeatState, bgMedia);
 
-    // 2. Render Floating Particle Sparks
-    if (config.overlays.particles) {
-      this.renderParticles(ctx, width, height, config, smoothBeatState);
+    // 2. Render Floating Particle Sparks & Beat-Drop Radial Bursts
+    if (config.overlays.particles || this.burstParticles.length > 0) {
+      this.renderParticles(ctx, width, height, config, smoothBeatState, dt);
     }
 
     // 3. Render Visualizer Bars & Core Rings (with smooth frequency data)
-    const vizCenterX = (config.layout.visualizerPos.x / 100) * width;
-    const vizCenterY = (config.layout.visualizerPos.y / 100) * height;
 
     const hasBuiltInCenter = ['cyber_horizon', 'neon_box_frame', 'tunnel_portal', 'twin_woofers'].includes(config.template);
 
@@ -748,21 +778,78 @@ export class VisualizerRenderer {
     ctx.restore();
   }
 
+  private spawnBeatDropBurst(
+    width: number,
+    height: number,
+    cx: number,
+    cy: number,
+    config: VisualizerConfig,
+    beatState: BeatDetectionState
+  ): void {
+    const resScale = Math.min(width, height) / 720;
+    const intensity = Math.max(0.5, Math.min(2.5, config.overlays.particleBurstIntensity ?? 1.25));
+    const isHeavyDrop =
+      beatState.beatIntensity >= 0.72 || beatState.isManualHit || beatState.bassEnergy >= 0.7;
+
+    const baseCount = config.preview?.resolution === '480p' ? 14 : 22;
+    const spawnCount = Math.round(
+      baseCount * (isHeavyDrop ? 1.45 : 0.85) * (0.65 + intensity * 0.45)
+    );
+
+    const palette = [
+      config.bars.primaryColor || '#ff3b00',
+      config.bars.accentColor || '#38bdf8',
+      config.overlays.particleColor || '#ff3b5c',
+      '#ffffff'
+    ];
+
+    const ringRadius =
+      Math.max(24, (config.bars.circleRadius || 120) * (config.layout.scale || 1.0) * 0.65) *
+      resScale;
+
+    for (let i = 0; i < spawnCount; i++) {
+      const angle = (i / spawnCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const startR = ringRadius * (0.55 + Math.random() * 0.45);
+      const sx = cx + Math.cos(angle) * startR;
+      const sy = cy + Math.sin(angle) * startR;
+      const speed =
+        (isHeavyDrop ? 420 : 280) *
+        (0.55 + Math.random() * 0.85) *
+        intensity *
+        resScale;
+      const maxLife = 0.48 + Math.random() * 0.55;
+
+      this.burstParticles.push({
+        x: sx,
+        y: sy,
+        prevX: sx,
+        prevY: sy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: (isHeavyDrop ? 3.2 : 2.2) + Math.random() * 2.8,
+        life: maxLife,
+        maxLife,
+        color: palette[i % palette.length],
+        rotation: angle,
+        rotSpeed: (Math.random() - 0.5) * 14
+      });
+    }
+
+    const maxPool = config.preview?.resolution === '480p' ? 140 : 220;
+    if (this.burstParticles.length > maxPool) {
+      this.burstParticles.splice(0, this.burstParticles.length - maxPool);
+    }
+  }
+
   private renderParticles(
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number,
     config: VisualizerConfig,
-    beatState: BeatDetectionState
+    beatState: BeatDetectionState,
+    dt = 0.016
   ): void {
-    const targetCount = config.preview?.resolution === '480p'
-      ? Math.min(config.overlays.particleCount || 80, 75)
-      : (config.overlays.particleCount || 100);
-
-    if (this.particles.length === 0 || this.particles.length !== targetCount) {
-      this.initParticles(targetCount, width, height, config.overlays.particleColor);
-    }
-
+    const dtNorm = Math.max(0.25, Math.min(3.0, dt * 60));
     const vizCenterX = (config.layout.visualizerPos.x / 100) * width;
     const vizCenterY = (config.layout.visualizerPos.y / 100) * height;
     const shape = config.overlays.particleShape || 'circle';
@@ -770,62 +857,142 @@ export class VisualizerRenderer {
 
     ctx.save();
     ctx.shadowBlur = 0; // Zero per-particle Gaussian blur for 60 FPS lock
-    ctx.fillStyle = particleColor;
 
-    for (const p of this.particles) {
-      if (beatState.isBeat && config.overlays.particleBurstOnKick) {
-        const dx = p.x - vizCenterX;
-        const dy = p.y - vizCenterY;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const force = beatState.beatIntensity * 11;
-        p.vx += (dx / dist) * force;
-        p.vy += (dy / dist) * force;
+    // A. Ambient Floating Particles
+    if (config.overlays.particles) {
+      const targetCount =
+        config.preview?.resolution === '480p'
+          ? Math.min(config.overlays.particleCount || 80, 75)
+          : config.overlays.particleCount || 100;
+
+      if (this.particles.length === 0 || this.particles.length !== targetCount) {
+        this.initParticles(targetCount, width, height, config.overlays.particleColor);
       }
 
-      p.x += p.vx;
-      p.y += p.vy;
+      ctx.fillStyle = particleColor;
 
-      // Smooth viscous damping
-      p.vx *= 0.95;
-      p.vy = p.vy * 0.95 - 0.16;
+      for (const p of this.particles) {
+        if (beatState.isBeat && config.overlays.particleBurstOnKick) {
+          const dx = p.x - vizCenterX;
+          const dy = p.y - vizCenterY;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const force = beatState.beatIntensity * 12 * (config.overlays.particleBurstIntensity ?? 1.25);
+          p.vx += (dx / dist) * force;
+          p.vy += (dy / dist) * force;
+        }
 
-      if (p.x < 0) p.x = width;
-      if (p.x > width) p.x = 0;
-      if (p.y < 0) {
-        p.y = height;
-        p.x = Math.random() * width;
-      }
-      if (p.y > height) p.y = 0;
+        p.x += p.vx * dtNorm;
+        p.y += p.vy * dtNorm;
 
-      const currentSize = p.baseSize * (1 + beatState.pulseDecay * 0.75);
-      ctx.globalAlpha = p.alpha * (0.55 + beatState.pulseDecay * 0.45);
+        // Smooth viscous damping
+        const damp = Math.pow(0.95, dtNorm);
+        p.vx *= damp;
+        p.vy = p.vy * damp - 0.16 * dtNorm;
 
-      if (shape === 'heart') {
-        const hSize = currentSize * 2.1;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.beginPath();
-        ctx.moveTo(0, hSize * 0.3);
-        ctx.bezierCurveTo(0, -hSize * 0.2, -hSize * 0.6, -hSize * 0.2, -hSize * 0.6, hSize * 0.3);
-        ctx.bezierCurveTo(-hSize * 0.6, hSize * 0.7, 0, hSize * 1.1, 0, hSize * 1.3);
-        ctx.bezierCurveTo(0, hSize * 1.1, hSize * 0.6, hSize * 0.7, hSize * 0.6, hSize * 0.3);
-        ctx.bezierCurveTo(hSize * 0.6, -hSize * 0.2, 0, -hSize * 0.2, 0, hSize * 0.3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      } else if (shape === 'cube') {
-        const cSize = currentSize * 2.2;
-        ctx.fillRect(p.x - cSize / 2, p.y - cSize / 2, cSize, cSize);
-      } else if (shape === 'star') {
-        const sSize = currentSize * 2.0;
-        ctx.fillRect(p.x - sSize, p.y - 0.75, sSize * 2, 1.5);
-        ctx.fillRect(p.x - 0.75, p.y - sSize, 1.5, sSize * 2);
-      } else {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, currentSize, 0, Math.PI * 2);
-        ctx.fill();
+        if (p.x < 0) p.x = width;
+        if (p.x > width) p.x = 0;
+        if (p.y < 0) {
+          p.y = height;
+          p.x = Math.random() * width;
+        }
+        if (p.y > height) p.y = 0;
+
+        const currentSize = p.baseSize * (1 + beatState.pulseDecay * 0.75);
+        ctx.globalAlpha = p.alpha * (0.55 + beatState.pulseDecay * 0.45);
+
+        if (shape === 'heart') {
+          const hSize = currentSize * 2.1;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.beginPath();
+          ctx.moveTo(0, hSize * 0.3);
+          ctx.bezierCurveTo(0, -hSize * 0.2, -hSize * 0.6, -hSize * 0.2, -hSize * 0.6, hSize * 0.3);
+          ctx.bezierCurveTo(-hSize * 0.6, hSize * 0.7, 0, hSize * 1.1, 0, hSize * 1.3);
+          ctx.bezierCurveTo(0, hSize * 1.1, hSize * 0.6, hSize * 0.7, hSize * 0.6, hSize * 0.3);
+          ctx.bezierCurveTo(hSize * 0.6, -hSize * 0.2, 0, -hSize * 0.2, 0, hSize * 0.3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else if (shape === 'cube') {
+          const cSize = currentSize * 2.2;
+          ctx.fillRect(p.x - cSize / 2, p.y - cSize / 2, cSize, cSize);
+        } else if (shape === 'star') {
+          const sSize = currentSize * 2.0;
+          ctx.fillRect(p.x - sSize, p.y - 0.75, sSize * 2, 1.5);
+          ctx.fillRect(p.x - 0.75, p.y - sSize, 1.5, sSize * 2);
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, currentSize, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
+
+    // B. Beat-Drop Radial Burst Sparks & Trails
+    if (this.burstParticles.length > 0) {
+      const burstStyle = config.overlays.particleBurstStyle || 'radial_sparks';
+      const drag = Math.exp(-dt * 3.1);
+      ctx.lineCap = 'round';
+
+      for (let i = this.burstParticles.length - 1; i >= 0; i--) {
+        const bp = this.burstParticles[i];
+        bp.prevX = bp.x;
+        bp.prevY = bp.y;
+        bp.x += bp.vx * dt;
+        bp.y += bp.vy * dt;
+        bp.vx *= drag;
+        bp.vy = bp.vy * drag + 18 * dt;
+        bp.rotation += bp.rotSpeed * dt;
+        bp.life -= dt;
+
+        if (bp.life <= 0) {
+          this.burstParticles.splice(i, 1);
+          continue;
+        }
+
+        const lifeRatio = Math.max(0, bp.life / bp.maxLife);
+        const alpha = lifeRatio * (0.75 + beatState.pulseDecay * 0.25);
+        const curSize = bp.size * (0.45 + lifeRatio * 0.75);
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = bp.color;
+        ctx.strokeStyle = bp.color;
+
+        if (burstStyle === 'neon_streaks') {
+          const tailLen = 0.045;
+          ctx.lineWidth = Math.max(1.5, curSize * 0.75);
+          ctx.beginPath();
+          ctx.moveTo(bp.x - bp.vx * tailLen, bp.y - bp.vy * tailLen);
+          ctx.lineTo(bp.x, bp.y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, curSize * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (burstStyle === 'shock_confetti') {
+          ctx.save();
+          ctx.translate(bp.x, bp.y);
+          ctx.rotate(bp.rotation);
+          const w = curSize * 2.1;
+          const h = curSize * 1.1;
+          ctx.fillRect(-w / 2, -h / 2, w, h);
+          ctx.restore();
+        } else {
+          // radial_sparks: crisp kinetic spark tail + hot core
+          ctx.lineWidth = Math.max(1.2, curSize * 0.55);
+          ctx.beginPath();
+          ctx.moveTo(bp.prevX, bp.prevY);
+          ctx.lineTo(bp.x, bp.y);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, curSize * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
     ctx.restore();
   }
 

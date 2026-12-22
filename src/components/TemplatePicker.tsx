@@ -20,6 +20,7 @@ interface TemplatePickerProps {
   onSelectTemplate: (templateId: TemplateId) => void;
   onUpdateConfig: (updater: (prev: VisualizerConfig) => VisualizerConfig) => void;
   onTestTransition?: () => void;
+  onOpenGallery?: () => void;
 }
 
 interface TemplateMeta {
@@ -34,7 +35,8 @@ export const TemplatePicker: React.FC<TemplatePickerProps> = ({
   config,
   onSelectTemplate,
   onUpdateConfig,
-  onTestTransition
+  onTestTransition,
+  onOpenGallery
 }) => {
   const templates: TemplateMeta[] = [
     {
@@ -131,6 +133,16 @@ export const TemplatePicker: React.FC<TemplatePickerProps> = ({
         <div className="bg-black text-white px-2.5 py-1 inline-block font-display-condensed text-[15px] font-bold tracking-[0.04em] uppercase mb-3">
           TEMPLATES ({templates.length})
         </div>
+
+        {onOpenGallery && (
+          <button
+            type="button"
+            onClick={onOpenGallery}
+            className="w-full mb-3 py-2.5 px-3 bg-[#111111] hover:bg-[#FF3B00] text-white border-[1.5px] border-black font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-[3px_3px_0_#FF3B00] text-center"
+          >
+            BROWSE PRESET GALLERY ↗
+          </button>
+        )}
 
         <div className="space-y-2">
           {templates.map((tpl) => {

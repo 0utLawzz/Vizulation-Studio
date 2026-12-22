@@ -548,7 +548,26 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-[10px]">
+        <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+          <label className="flex items-center gap-1.5 p-2 bg-[#F7F6F2] border border-black cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.overlays.particles && config.overlays.particleBurstOnKick}
+              onChange={(e) =>
+                onUpdateConfig((prev) => ({
+                  ...prev,
+                  overlays: {
+                    ...prev.overlays,
+                    particles: e.target.checked ? true : prev.overlays.particles,
+                    particleBurstOnKick: e.target.checked
+                  }
+                }))
+              }
+              className="accent-[#FF3B00]"
+            />
+            <span>BURST</span>
+          </label>
+
           <label className="flex items-center gap-1.5 p-2 bg-[#F7F6F2] border border-black cursor-pointer">
             <input
               type="checkbox"
@@ -561,7 +580,7 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
               }
               className="accent-[#FF3B00]"
             />
-            <span>BLUR_OFF ⚡</span>
+            <span>BLUR_OFF</span>
           </label>
 
           <label className="flex items-center gap-1.5 p-2 bg-[#F7F6F2] border border-black cursor-pointer">
@@ -576,7 +595,7 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
               }
               className="accent-[#FF3B00]"
             />
-            <span>TEST_0_LOAD</span>
+            <span>0_LOAD</span>
           </label>
         </div>
       </div>

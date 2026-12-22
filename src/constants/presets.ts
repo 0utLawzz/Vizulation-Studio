@@ -888,6 +888,8 @@ export const DEFAULT_CONFIG: VisualizerConfig = {
     particleCount: 45,
     particleColor: '#ff3b5c',
     particleBurstOnKick: true,
+    particleBurstIntensity: 1.25,
+    particleBurstStyle: 'radial_sparks',
     vhsEffect: true,
     filmGrain: true,
     lightLeak: true,

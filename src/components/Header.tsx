@@ -6,6 +6,7 @@ interface HeaderProps {
   onCaptureSnapshot: () => void;
   onOpenRepoMeta: () => void;
   onOpenProfiles?: () => void;
+  onOpenGallery?: () => void;
   onCycleResolution?: () => void;
   activeProfileName?: string;
   aspectRatio?: string;
@@ -22,6 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
   onCaptureSnapshot,
   onOpenRepoMeta,
   onOpenProfiles,
+  onOpenGallery,
   onCycleResolution,
   activeProfileName,
   aspectRatio = '16:9',
@@ -100,6 +102,17 @@ export const Header: React.FC<HeaderProps> = ({
             BUILD: v2.4.0
           </button>
         </div>
+
+        {onOpenGallery && (
+          <button
+            type="button"
+            onClick={onOpenGallery}
+            title="Browse Community Preset Gallery"
+            className="bg-[#F7F6F2] hover:bg-black hover:text-white text-black border-[1.5px] border-black px-3 sm:px-4 py-2 font-mono-tech text-[11px] sm:text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors"
+          >
+            GALLERY
+          </button>
+        )}
 
         <button
           type="button"

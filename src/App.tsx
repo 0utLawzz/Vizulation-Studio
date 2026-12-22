@@ -15,6 +15,7 @@ import { ExportModal } from './components/ExportModal';
 import { RepoMetaModal } from './components/RepoMetaModal';
 import { LongAudioClipperPage } from './components/LongAudioClipperPage';
 import { ProfileManager } from './components/ProfileManager';
+import { PresetGalleryModal } from './components/PresetGalleryModal';
 
 import {
   VisualizerConfig,
@@ -70,6 +71,9 @@ export default function App() {
 
   // Metadata / Documentation modal state
   const [isRepoMetaOpen, setIsRepoMetaOpen] = useState(false);
+
+  // Community Preset Gallery dialog state
+  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -413,6 +417,24 @@ export default function App() {
       setConfig(profile.config);
       setActiveProfile(profile);
       showNotification(`Active Profile: ${profile.name}`);
+    },
+    [handleTriggerTransition, showNotification]
+  );
+
+  // Load preset from Community Preset Gallery dialog
+  const handleLoadGalleryPreset = useCallback(
+    (presetConfig: VisualizerConfig, meta: { name: string; keepAudio: boolean }) => {
+      handleTriggerTransition();
+      setConfig((prev) => ({
+        ...presetConfig,
+        audio: meta.keepAudio ? prev.audio : presetConfig.audio,
+        background:
+          meta.keepAudio && prev.background.mediaUrl
+            ? { ...presetConfig.background, type: prev.background.type, mediaUrl: prev.background.mediaUrl }
+            : presetConfig.background
+      }));
+      setCurrentView('studio');
+      showNotification(`Loaded preset: ${meta.name}`);
     },
     [handleTriggerTransition, showNotification]
   );
@@ -1011,6 +1033,7 @@ export default function App() {
           setActiveTab('profiles');
           setIsMobileDrawerOpen(true);
         }}
+        onOpenGallery={() => setIsGalleryOpen(true)}
         onCycleResolution={handleCycleResolution}
         activeProfileName={activeProfile?.name}
         aspectRatio={config.aspectRatio}
@@ -1339,6 +1362,7 @@ export default function App() {
                   onSelectTemplate={handleSelectTemplate}
                   onUpdateConfig={setConfig}
                   onTestTransition={handleTriggerTransition}
+                  onOpenGallery={() => setIsGalleryOpen(true)}
                 />
               )}
 
@@ -1720,6 +1744,15 @@ export default function App() {
 
       {/* GitHub Repo Metadata & Tech Stack Architecture Modal */}
       <RepoMetaModal isOpen={isRepoMetaOpen} onClose={() => setIsRepoMetaOpen(false)} />
+
+      {/* Searchable Community Preset Gallery Dialog */}
+      <PresetGalleryModal
+        isOpen={isGalleryOpen}
+        onClose={() => setIsGalleryOpen(false)}
+        currentConfig={config}
+        onLoadPreset={handleLoadGalleryPreset}
+        onNotify={showNotification}
+      />
     </div>
   );
 }

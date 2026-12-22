@@ -222,7 +222,7 @@ export const OverlayControls: React.FC<OverlayControlsProps> = ({
           />
         </label>
 
-        {/* Particles */}
+        {/* Particles & Beat-Drop Bursts */}
         <div className="p-2.5 bg-[#F7F6F2] border-[1.5px] border-black space-y-2.5">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span>PARTICLES</span>
@@ -240,7 +240,7 @@ export const OverlayControls: React.FC<OverlayControlsProps> = ({
           </div>
 
           {config.overlays.particles && (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="grid grid-cols-4 gap-1 text-[9px] font-bold">
                 {(['circle', 'heart', 'cube', 'star'] as const).map((shape) => (
                   <button
@@ -280,6 +280,74 @@ export const OverlayControls: React.FC<OverlayControlsProps> = ({
                 }
                 className="brutal-slider"
               />
+
+              <div className="pt-2 border-t border-black/15 space-y-2">
+                <label className="flex items-center justify-between text-[10px] font-bold cursor-pointer">
+                  <span className="text-[#FF3B00]">BEAT_DROP_BURST</span>
+                  <input
+                    type="checkbox"
+                    checked={config.overlays.particleBurstOnKick}
+                    onChange={(e) =>
+                      onUpdateConfig((prev) => ({
+                        ...prev,
+                        overlays: { ...prev.overlays, particleBurstOnKick: e.target.checked }
+                      }))
+                    }
+                    className="accent-[#FF3B00]"
+                  />
+                </label>
+
+                {config.overlays.particleBurstOnKick && (
+                  <>
+                    <select
+                      value={config.overlays.particleBurstStyle || 'radial_sparks'}
+                      onChange={(e) =>
+                        onUpdateConfig((prev) => ({
+                          ...prev,
+                          overlays: {
+                            ...prev.overlays,
+                            particleBurstStyle: e.target.value as
+                              | 'radial_sparks'
+                              | 'shock_confetti'
+                              | 'neon_streaks'
+                          }
+                        }))
+                      }
+                      className="w-full bg-white border border-black px-2 py-1 text-[10px] font-bold text-black"
+                    >
+                      <option value="radial_sparks">Burst: Radial Sparks</option>
+                      <option value="neon_streaks">Burst: Laser Streaks</option>
+                      <option value="shock_confetti">Burst: Kinetic Shards</option>
+                    </select>
+
+                    <div>
+                      <div className="flex justify-between text-[10px] mb-1">
+                        <span>Burst Power</span>
+                        <span className="tabular-nums font-bold">
+                          {(config.overlays.particleBurstIntensity ?? 1.25).toFixed(2)}x
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.5}
+                        step={0.1}
+                        value={config.overlays.particleBurstIntensity ?? 1.25}
+                        onChange={(e) =>
+                          onUpdateConfig((prev) => ({
+                            ...prev,
+                            overlays: {
+                              ...prev.overlays,
+                              particleBurstIntensity: parseFloat(e.target.value)
+                            }
+                          }))
+                        }
+                        className="brutal-slider"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>

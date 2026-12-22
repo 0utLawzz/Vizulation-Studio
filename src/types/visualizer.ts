@@ -244,6 +244,8 @@ export interface VisualizerConfig {
     particleColor: string;
     particleShape?: 'circle' | 'heart' | 'cube' | 'star';
     particleBurstOnKick: boolean;
+    particleBurstIntensity?: number;
+    particleBurstStyle?: 'radial_sparks' | 'shock_confetti' | 'neon_streaks';
     vhsEffect: boolean;
     filmGrain: boolean;
     lightLeak: boolean;
