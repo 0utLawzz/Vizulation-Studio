@@ -548,6 +548,45 @@ export const VisualizerControls: React.FC<VisualizerControlsProps> = ({
           </select>
         </div>
 
+        <div className="space-y-3 border border-black p-2.5">
+          <label className="flex items-center justify-between text-[11px] font-bold cursor-pointer">
+            <span>LONG-RANGE BEAT WAVES</span>
+            <input
+              type="checkbox"
+              checked={config.overlays.longRangeWaves ?? false}
+              onChange={(e) => onUpdateConfig((prev) => ({
+                ...prev, overlays: { ...prev.overlays, longRangeWaves: e.target.checked }
+              }))}
+              className="accent-[#FF3B00]"
+            />
+          </label>
+          <p className="text-[10px] text-[#62615C]">Soft ripples travel from the visualizer toward the frame edges, independently of the logo effect.</p>
+          {config.overlays.longRangeWaves && (
+            <div className="space-y-3">
+              {([
+                { key: 'longRangeWaveReach', label: 'Reach', min: 0.5, max: 1.25, step: 0.05, fallback: 1, suffix: 'x' },
+                { key: 'longRangeWaveDuration', label: 'Travel time', min: 0.8, max: 3, step: 0.1, fallback: 1.8, suffix: 's' },
+                { key: 'longRangeWaveIntensity', label: 'Wave strength', min: 0.1, max: 1, step: 0.05, fallback: 0.75, suffix: 'x' }
+              ] as const).map(({ key, label, min, max, step, fallback, suffix }) => (
+                <label key={key} className="block">
+                  <span className="flex justify-between text-[11px] mb-1.5">
+                    <span>{label}</span>
+                    <span className="tabular-nums">{(config.overlays[key] ?? fallback).toFixed(2)}{suffix}</span>
+                  </span>
+                  <input
+                    type="range" min={min} max={max} step={step}
+                    value={config.overlays[key] ?? fallback}
+                    onChange={(e) => onUpdateConfig((prev) => ({
+                      ...prev, overlays: { ...prev.overlays, [key]: Number(e.target.value) }
+                    }))}
+                    className="brutal-slider"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-3 gap-1.5 text-[10px]">
           <label className="flex items-center gap-1.5 p-2 bg-[#F7F6F2] border border-black cursor-pointer">
             <input

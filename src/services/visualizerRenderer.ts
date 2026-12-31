@@ -1,4 +1,5 @@
 import { VisualizerConfig, BeatDetectionState, CustomOverlayItem, TransitionEffect } from '../types/visualizer';
+import { LongRangeWaves } from './longRangeWaves';
 
 export interface Particle {
   x: number;
@@ -35,6 +36,7 @@ export class VisualizerRenderer {
   private badgeSpinAngle = 0;
   private badgeKickVelocity = 0;
   private badgeShockwaves: Array<{ scale: number; alpha: number }> = [];
+  private longRangeWaves = new LongRangeWaves();
   private peakBars: number[] = [];
   private noiseCanvas: HTMLCanvasElement | null = null;
   private noiseCtx: CanvasRenderingContext2D | null = null;
@@ -331,6 +333,16 @@ export class VisualizerRenderer {
     // 1. Render Background Layer (With Smart Social Media Aspect Ratio Framing)
     this.renderBackground(ctx, width, height, config, smoothBeatState, bgMedia);
 
+    // Full-stage ripples are independent of the old badge effect, behind all bars and text.
+    this.longRangeWaves.step(dt, beatState.isBeat, beatState.beatIntensity,
+      vizCenterX / width, vizCenterY / height, {
+        enabled: config.overlays.longRangeWaves,
+        reach: config.overlays.longRangeWaveReach,
+        duration: config.overlays.longRangeWaveDuration,
+        intensity: config.overlays.longRangeWaveIntensity
+      });
+    this.renderLongRangeWaves(ctx, width, height, config);
+
     // 2. Render Floating Particle Sparks & Beat-Drop Radial Bursts
     if (config.overlays.particles || this.burstParticles.length > 0) {
       this.renderParticles(ctx, width, height, config, smoothBeatState, dt);
@@ -618,6 +630,27 @@ export class VisualizerRenderer {
         break;
     }
 
+    ctx.restore();
+  }
+
+  private renderLongRangeWaves(
+    ctx: CanvasRenderingContext2D, width: number, height: number, config: VisualizerConfig
+  ): void {
+    const rings = this.longRangeWaves.rings(width, height);
+    if (!rings.length) return;
+    ctx.save();
+    ctx.strokeStyle = config.centerBadge.glowColor || config.bars.primaryColor;
+    ctx.globalCompositeOperation = 'screen';
+    for (const ring of rings) {
+      // Layered strokes provide a soft halo without expensive per-frame shadow blur.
+      for (const [widthMultiplier, opacity] of [[5, 0.08], [2.5, 0.16], [1, 0.56]]) {
+        ctx.globalAlpha = ring.alpha * opacity;
+        ctx.lineWidth = ring.width * widthMultiplier;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 

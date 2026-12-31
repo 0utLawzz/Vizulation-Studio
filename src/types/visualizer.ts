@@ -254,6 +254,11 @@ export interface VisualizerConfig {
     showTimestamp: boolean;
     chromaticAberration: boolean;
     mobileSafeGuides?: boolean;
+    // Optional full-stage beat ripple; absent in older saved presets means disabled.
+    longRangeWaves?: boolean;
+    longRangeWaveReach?: number;
+    longRangeWaveDuration?: number;
+    longRangeWaveIntensity?: number;
   };
 
   // Custom Layered Graphic & Text Overlays

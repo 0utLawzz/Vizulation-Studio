@@ -153,3 +153,16 @@ We welcome contributions from the community! Please read our:
 ## 📄 License
 
 This project is licensed under the **Apache-2.0 License**. See the [LICENSE](./LICENSE) file for details.
+
+### Optional full-stage beat ripples
+
+In **Visuals**, switch on **Long-range beat waves**. Each distinct kick spawns a soft
+ripple that travels outward from the visualizer even if the center badge is off.
+Use Reach (1x = farthest canvas corner), Travel time and Wave strength to adjust
+the flow. The option is off by default for existing projects and presets. Preview
+and offline export share the same renderer; no audio settings are changed.
+
+Focused regression tests (visual-only synthetic analysis, no music required):
+```sh
+node --import tsx --test tests/*.test.mjs
+```
