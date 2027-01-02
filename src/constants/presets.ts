@@ -897,7 +897,11 @@ export const DEFAULT_CONFIG: VisualizerConfig = {
     watermarkText: 'Avee Player',
     showTimestamp: true,
     chromaticAberration: true,
-    mobileSafeGuides: false
+    mobileSafeGuides: false,
+    longRangeWaves: false,
+    longRangeWaveReach: 1.0,
+    longRangeWaveDuration: 1.8,
+    longRangeWaveIntensity: 0.75
   },
 
   customOverlays: [
